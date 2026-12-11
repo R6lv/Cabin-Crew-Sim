@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Hostes Oyunu</title>
+<meta name="claude:search" content="Üstten görünen, uçan bir uçakta geçen hostes oyunu. Yolcuların yemek ve su isteklerini götürüp para kazanır, yardımcı hostes tutar, ön tarafa otomat ve WC kurarsınız. Otomat kasasından para toplar, WC’yi temizler, kombo yapıp seviye atlarsınız. Uçak servis oyunu.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#bfe9fb;--fg:#123047;--card:#fff;--ok:#1f9d55;--bad:#d64545}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f2433;--fg:#e8f3fa;--card:#1d3648}}
+:root[data-theme=dark]{--bg:#0f2433;--fg:#e8f3fa;--card:#1d3648}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Trebuchet MS",system-ui,sans-serif;padding:8px;text-align:center}
+.top{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:6px}
+.pill{background:var(--card);padding:5px 11px;border-radius:20px;font-weight:700}
+button{font:inherit;font-weight:700;border:0;border-radius:20px;padding:6px 13px;background:var(--ok);color:#fff;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+canvas{display:block;margin:0 auto;width:100%;height:max(420px,calc(100dvh - 110px));border-radius:14px;touch-action:none;cursor:pointer}
+#goal{font-weight:700;font-size:14px;margin-bottom:6px}#msg{min-height:22px;font-weight:700;margin-top:4px}
+.wrap{position:relative;margin:0 auto;width:min(100%,1100px)}
+#ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0b2a4099;border-radius:14px;padding:12px;box-sizing:border-box}
+.box{background:var(--card);border-radius:18px;padding:16px 18px;width:100%;max-width:320px;max-height:100%;overflow:auto;box-sizing:border-box}
+.box h1{margin:0 0 10px;font-size:24px}.box h3{margin:14px 0 6px}.big{font-size:34px;font-weight:800;margin:4px 0 10px;color:var(--ok)}
+.box ol{text-align:left;margin:0 0 10px;padding-left:22px}.box li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+details{text-align:left;margin-top:12px;font-size:14px}summary{cursor:pointer;font-weight:700}
+#nm{font:inherit;padding:7px 10px;border-radius:12px;border:2px solid #7b8aa0;width:55%;margin:0 6px 6px 0;background:var(--bg);color:var(--fg)}
+</style></head><body>
+<div class="top">
+ <span class="pill">⏱️ <b id="time">3:00</b></span>
+ <span class="pill">💰 <b id="money">0</b> ₺</span>
+ <span class="pill">⭐ Seviye <b id="lvl">1</b>/10</span>
+ <span class="pill">🍔 <b id="f">0</b>/<span class="cap"></span> 🥤 <b id="w">0</b>/<span class="cap"></span></span>
+ <span class="pill">🔥 ×<b id="cb">1</b></span><button id="up"></button>
+ <button id="seat"></button><button id="hb"></button><button id="sb"></button><button id="vb"></button><button id="wb"></button>
+</div>
+<div id="goal"></div><div class="wrap"><canvas id="c"></canvas><div id="ov"></div></div>
+<div id="msg"></div>
+<script>
+const $=id=>document.getElementById(id),C=$('c'),X=C.getContext('2d'),W=400,H=720;
+let hsp=0,money=0,lvl=1,food=0,water=0,hx=200,hy=540,path=[],ang=0,msgT,run=false,left=180,earned=0,open=2,cx=200,cy=566;
+let Z=1.7,camX=200,camY=480,combo=0;const hs=[],HC=[150,200,260,330,400],SC=[120,200,300],vd={on:0,lv:1,cash:0},wc={on:0,lv:1,dirty:0,uses:0,acc:0,occ:0},cst={vb:()=>vd.on?90*vd.lv:120,wb:()=>wc.on?70*wc.lv:100},SH={vb:[vd,'Otomat','kur','yükselt'],wb:[wc,'WC','kur','yükselt']},vcap=()=>40+30*vd.lv,earn=g=>{money+=g;earned+=g},mult=()=>1+Math.min(4,combo/4|0)*.25;
+const seatCost=()=>40*open,maxOpen=()=>Math.min(5,1+lvl);
+const cap=()=>5*lvl,cost=()=>50*lvl;
+let VW=400;function fit(){const d=devicePixelRatio||1,r=C.getBoundingClientRect();C.width=r.width*d;C.height=r.height*d;VW=r.width/r.height*H;X.setTransform(C.height/H,0,0,C.height/H,0,0)}
+addEventListener('resize',fit);
+const hairs=['#5a3418','#c9662d','#222','#e3b24a','#8a8a8a','#7b4a2a'],shirts=['#d64545','#3aa0c8','#4d8b4f','#e09a2c','#7a5cc4','#5c6b7a'];
+const pax=[],rows=[385,320,255,190,125],cols=[135,163,237,265],topY=()=>open>=5?-20:rows[open-1]-50;
+rows.forEach((y,r)=>cols.forEach(x=>pax.push({x,y,r,hair:hairs[Math.random()*6|0],shirt:shirts[Math.random()*6|0],need:null,t:0,tr:0,px:x,py:y})));
+const clouds=Array.from({length:14},()=>({x:Math.random()*1300,y:Math.random()*H,s:.6+Math.random()}));
+function say(t,c){const m=$('msg');m.textContent=t;m.style.color=c||'';clearTimeout(msgT);msgT=setTimeout(()=>m.textContent='',2200)}
+function ui(){$('time').textContent=(left/60|0)+':'+String(left%60|0).padStart(2,'0');$('money').textContent=money;$('lvl').textContent=lvl;$('f').textContent=food;$('w').textContent=water;
+ document.querySelectorAll('.cap').forEach(e=>e.textContent=cap());
+ const u=$('up');u.textContent=lvl>=10?'Maksimum seviye':'Yükselt ('+cost()+'₺)';u.disabled=lvl>=10||money<cost();
+ for(const k in SH){const [o,n,a,b]=SH[k],e=$(k),c=cst[k]();e.textContent=o.on&&o.lv>=5?n+': maks':n+' '+(o.on?b:a)+' ('+c+'₺)';e.disabled=o.on&&o.lv>=5||money<c}
+ const hc=HC[hs.length],sc=SC[hsp];$('hb').textContent=hs.length>=5?'Hostes: 5/5':'Hostes tut '+hs.length+'/5 ('+hc+'₺)';$('hb').disabled=hs.length>=5||money<hc;$('sb').textContent=hsp>=3?'Hostes hızı: maks':'Hostes hızlandır '+hsp+'/3'+(hs.length?' ('+sc+'₺)':'');$('sb').disabled=!hs.length||hsp>=3||money<sc;
+ $('cb').textContent=mult();$('goal').textContent=!hs.length?'🎯 Hedef: Yardımcı hostes tut ('+HC[0]+'₺), siparişleri senin yerine taşısın':open<5?'🎯 Hedef: Yeni koltuk sırası al, yolcu arttıkça kazanç artar (tüm koltuklar açılınca otomat gelir)':!vd.on?'🎯 Hedef: Ön tarafa otomat kur ('+cst.vb()+'₺), kasasında para birikir':!wc.on?'🎯 Hedef: WC kur ('+cst.wb()+'₺), yolcular kalkıp kullanır, her kullanımda ücret gelir':'🎯 Hedef: Hostes sayını ve hızını artır, otomatı ve WC’yi yükselt, kombo yap!';
+ $('vb').style.display=vd.on||open>=5?'':'none';$('wb').style.display=wc.on||vd.on?'':'none';
+ const s=$('seat');s.textContent=open>=5?'Tüm koltuklar açık':open>=maxOpen()?'Yeni koltuk: Seviye '+open+' gerek':'Koltuk sırası al ('+seatCost()+'₺)';s.disabled=open>=maxOpen()||money<seatCost()}
+$('seat').onclick=()=>{if(open<maxOpen()&&money>=seatCost()){money-=seatCost();open++;say('Uçak büyüdü! 4 yeni yolcu koltuğu eklendi.','var(--ok)');ui()}};
+$('up').onclick=()=>{if(lvl<10&&money>=cost()){money-=cost();lvl++;say('Seviye '+lvl+'! Artık '+cap()+' yemek ve '+cap()+' su taşıyabilirsin.','var(--ok)');ui()}};
+$('hb').onclick=()=>{const c=HC[hs.length];if(hs.length<5&&money>=c){money-=c;const i=hs.length;hs.push({i,x:200+(i-2)*5,y:490+i*8,s:0,tg:null});say('Yeni hostes göreve başladı!','var(--ok)');ui()}};
+$('sb').onclick=()=>{const c=SC[hsp];if(hs.length&&hsp<3&&money>=c){money-=c;hsp++;say('Hostesler hızlandı! ⚡ Hız '+hsp+'/3','var(--ok)');ui()}};
+const rg=y=>y>=478?0:y<=78?2:1,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),ok=(x,y)=>y>=478||y<=78?x>=130&&x<=270:x>=188&&x<=212;
+for(const k in SH)$(k).onclick=()=>{const [o,n]=SH[k],c=cst[k]();if(o.on&&o.lv>=5||money<c)return;money-=c;if(o.on)o.lv++;else o.on=1;say(n+(o.lv>1?' Sv'+o.lv+'!':' hazır!'),'var(--ok)');ui()};
+function fix(x,y){y=cl(y,topY()+20,585);if(y>=470)return[cl(x,130,270),Math.max(y,478)];return y<=78?[cl(x,130,270),y]:[cl(x,188,212),y]}
+C.addEventListener('pointerdown',e=>{const r=C.getBoundingClientRect();const [tx,ty]=fix(((e.clientX-r.left)/r.width*VW-VW/2)/Z+camX,((e.clientY-r.top)/r.height*H-H/2)/Z+camY);
+ const a=rg(hy),b=rg(ty);path=[];if(a!=b){if(a!=1)path.push([200,hy]);if(b!=1)path.push([200,ty])}path.push([tx,ty])});
+const keys={},KM={w:'u',arrowup:'u',s:'d',arrowdown:'d',a:'l',arrowleft:'l',d:'r',arrowright:'r'};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=KM[e.key.toLowerCase()];if(k){keys[k]=1;e.preventDefault()}});
+addEventListener('keyup',e=>{const k=KM[e.key.toLowerCase()];if(k)keys[k]=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+function askLoop(){const free=run?pax.filter(p=>!p.need&&!p.tr&&p.r<open):[];if(free.length){const p=free[Math.random()*free.length|0],r=Math.random();p.need=r<.35?{f:1,w:0}:r<.7?{f:0,w:1}:{f:1,w:1};p.t=40;p.claim=0}
+ setTimeout(askLoop,2500+Math.random()*1500)}
+function rr(x,y,w,h,r,c){X.fillStyle=c;X.beginPath();X.roundRect(x,y,w,h,r);X.fill()}
+function circ(x,y,r,c){X.fillStyle=c;X.beginPath();X.arc(x,y,r,0,7);X.fill()}
+function person(x,y,hair,shirt,hat){X.fillStyle=shirt;X.beginPath();X.ellipse(x,y+4,11,8,0,0,7);X.fill();circ(x,y,7,'#f1c7a0');circ(x,y-2,7,hair);if(hat){circ(x,y-1,8,'#2b3a78');X.strokeStyle='#e8c14a';X.lineWidth=2;X.stroke()}}
+function prop(x,y){X.save();X.translate(x,y);X.rotate(ang);X.fillStyle='#55565e';for(let i=0;i<3;i++){X.rotate(2.094);X.beginPath();X.ellipse(0,-26,6,26,0,0,7);X.fill()}X.restore();circ(x,y,9,'#ececf2')}
+function draw(){
+ X.fillStyle='#8fe0f7';X.fillRect(0,0,VW,H);
+ clouds.forEach(c=>{X.globalAlpha=.75;circ(c.x,c.y,22*c.s,'#fff');circ(c.x+20*c.s,c.y+6,17*c.s,'#fff');circ(c.x-20*c.s,c.y+6,15*c.s,'#fff');X.globalAlpha=1});
+ X.save();X.translate(VW/2,H/2);X.scale(Z,Z);X.translate(-camX,-camY);
+ // kanatlar + motorlar
+ rr(-300,330,1000,46,20,'#eef0f6');rr(28,350,54,74,16,'#e2e4ec');rr(318,350,54,74,16,'#e2e4ec');prop(55,428);prop(345,428);
+ // gövde
+ const T=topY();rr(100,T-30,200,745-T,[60,60,70,70],'#f7f7fb');rr(116,T-16,168,711-T,[46,46,56,56],'#6e6470');
+ X.fillStyle='#8a90b8';for(let y=T+20;y<660;y+=55){X.beginPath();X.ellipse(108,y,3,8,0,0,7);X.ellipse(292,y,3,8,0,0,7);X.fill()}
+ rr(190,T,20,465-T,2,'#9a8890');
+ X.textAlign='center';X.font='bold 10px sans-serif';
+ if(vd.on){rr(122,12,60,58,6,'#b53a3a');rr(128,18,36,34,4,'#bfe9fb');['#e8c14a','#7fc8ec','#4d8b4f','#d64545'].forEach((c,i)=>circ(137+i%2*18,28+(i>>1)*16,5,c));rr(168,22,8,26,2,'#5a1f1f');X.fillStyle='#fff';X.fillText('Sv'+vd.lv+' · '+(vd.cash|0)+'₺',152,63);if(vd.cash>=10)circ(152,6,6,'#f2c230')}
+ else if(open>=5){X.strokeStyle='#cfd3ea';X.lineWidth=2;X.setLineDash([5,4]);X.strokeRect(122,12,60,58);X.setLineDash([]);X.fillStyle='#fff';X.fillText('➕ Otomat',152,38);X.fillText('yeri',152,52)}
+ if(wc.on){rr(218,12,60,58,6,wc.dirty?'#8a6a3a':'#3a8fa8');rr(236,18,24,36,3,'#ffffff44');X.fillStyle='#fff';X.font='18px sans-serif';X.fillText(wc.dirty?'🧻':'🚻',248,42);X.font='bold 10px sans-serif';X.fillText(wc.dirty?'Kirli!':wc.occ?'Dolu':'Sv'+wc.lv,248,63);if(wc.dirty)circ(248,6,6,'#d64545')}
+ else if(vd.on){X.strokeStyle='#cfd3ea';X.lineWidth=2;X.setLineDash([5,4]);X.strokeRect(218,12,60,58);X.setLineDash([]);X.fillStyle='#fff';X.fillText('➕ WC',248,38);X.fillText('yeri',248,52)}
+ // mutfak
+ rr(116,470,168,125,0,'#e9c38c');X.strokeStyle='#d6ad73';X.lineWidth=1;for(let x=130;x<284;x+=18){X.beginPath();X.moveTo(x,470);X.lineTo(x,595);X.stroke()}
+ rr(120,505,30,50,4,'#5d7a92');circ(135,515,10,'#7fc8ec');X.font='16px sans-serif';X.textAlign='center';X.fillText('🥤',135,548);
+ rr(250,505,30,50,4,'#8a5a3a');X.fillText('🍔',265,535);
+ X.strokeStyle='#fff';X.lineWidth=2.5;X.beginPath();X.arc(165,535,13,0,7);X.stroke();X.beginPath();X.arc(235,535,13,0,7);X.stroke();
+ // duvarlar
+ rr(116,458,70,14,5,'#4a4b63');rr(214,458,70,14,5,'#4a4b63');rr(116,592,70,14,5,'#4a4b63');rr(214,592,70,14,5,'#4a4b63');
+ // kokpit
+ rr(126,612,38,30,4,'#3d4250');rr(236,612,38,30,4,'#3d4250');circ(145,632,3,'#e44');circ(255,632,3,'#e44');
+ [[170,640],[230,640]].forEach(([x,y])=>{rr(x-14,y-16,28,10,4,'#7d726f');person(x,y,'#1b1b1b','#fff',0);circ(x-6,y+6,2,'#f0c040');circ(x+6,y+6,2,'#f0c040')});
+ // yolcular
+ pax.forEach(p=>{if(p.r>=open)return;rr(p.x-13,p.y-14,26,30,6,'#6b78b8');rr(p.x-13,p.y-16,26,8,4,'#525d96');if(!p.tr)person(p.x,p.y+2,p.hair,p.shirt,0)});pax.forEach(p=>{if(p.tr&&p.tr!=2)person(p.px,p.py,p.hair,p.shirt,0)});
+ pax.forEach(p=>{if(!p.need)return;const s=(p.need.f?'🍔':'')+(p.need.w?'🥤':''),w=p.need.f&&p.need.w?40:24;
+  rr(p.x-w/2,p.y-42,w,22,10,'#fff');X.font='14px sans-serif';X.fillText(s,p.x,p.y-26);rr(p.x-12,p.y-18,24,4,2,'#0003');rr(p.x-12,p.y-18,24*p.t/40,4,2,p.t<12?'#d64545':'#1f9d55')});
+ rr(cx-15,cy-16,30,32,5,'#c9ccd6');rr(cx-13,cy-14,26,28,4,'#7f8699');X.fillStyle='#fff';X.font='bold 9px sans-serif';X.fillText('🍔'+food,cx,cy-2);X.fillText('🥤'+water,cx,cy+10);
+ hs.forEach(h=>{person(h.x,h.y,'#2a1a3a','#c24d86',1);if(h.s==2&&h.tg&&h.tg.need){X.font='12px sans-serif';X.fillText((h.tg.need.f?'🍔':'')+(h.tg.need.w?'🥤':''),h.x,h.y-14)}});
+ person(hx,hy,'#5a3418','#2b3a78',1);
+ X.restore();
+}
+function pay(g){combo++;g=Math.round(g*mult());earn(g);say('+'+g+'₺'+(mult()>1?' 🔥×'+mult():''),'var(--ok)')}
+function helper(dt){hs.forEach(h=>{const mv=t=>{const d=t-h.y,v=(85+30*hsp)*dt;if(Math.abs(d)<=v){h.y=t;return 1}h.y+=Math.sign(d)*v};
+ if(h.tg&&!h.tg.need){h.tg.claim=0;h.tg=null;h.s=0}
+ if(h.s==0){const c=pax.filter(p=>p.need&&!p.claim&&p.r<open).sort((a,b)=>a.t-b.t)[0];if(c){h.tg=c;c.claim=1;h.s=1}else mv(490+h.i*8)}
+ else if(h.s==1){if(mv(540))h.s=2}
+ else if(mv(h.tg.y)){const p=h.tg;pay((p.need.f?10:0)+(p.need.w?5:0));p.need=null;p.claim=0;h.tg=null;h.s=0}})}
+function trips(dt){pax.forEach(p=>{if(!p.tr)return;
+ if(p.tr==2){if((p.ut-=dt)<=0){p.tr=3;p.wp=[[200,84],[200,p.y+30],[p.x,p.y+30],[p.x,p.y]];wc.occ=0;earn(3+wc.lv);if(++wc.uses>=6){wc.dirty=1;wc.uses=0;say('WC kirlendi! 🧻 Temizlemeye git','var(--bad)')}else say('WC kullanıldı +'+(3+wc.lv)+'₺','var(--ok)')}return}
+ const [tx,ty]=p.wp[0],dx=tx-p.px,dy=ty-p.py,d=Math.hypot(dx,dy),v=75*dt;
+ if(d<=v){p.px=tx;p.py=ty;p.wp.shift();if(!p.wp.length){if(p.tr==1){p.tr=2;p.ut=1.8}else p.tr=0}}else{p.px+=dx/d*v;p.py+=dy/d*v}})}
+function passive(dt){if(vd.on)vd.cash=Math.min(vcap(),vd.cash+(.5+.4*vd.lv)*dt);
+ if(wc.on&&!wc.dirty&&!wc.occ&&(wc.acc+=dt)>=Math.max(2.5,5.5-.5*wc.lv)){const c=pax.filter(p=>!p.need&&!p.tr&&p.r<open);if(c.length){wc.acc=0;const p=c[Math.random()*c.length|0];p.tr=1;p.px=p.x;p.py=p.y;p.wp=[[p.x,p.y+30],[200,p.y+30],[200,84],[248,76]];wc.occ=p}}
+ if(hy<80){if(vd.on&&hx<190&&vd.cash>=1){const g=vd.cash|0;vd.cash-=g;earn(g);say('Otomat kasası +'+g+'₺ 💰','var(--ok)')}
+  if(wc.on&&wc.dirty&&hx>210){wc.dirty=0;earn(12);say('WC temizlendi! +12₺ 🧼','var(--ok)')}}}
+let last=performance.now();
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;ang+=dt*25;
+ if(!run){draw();requestAnimationFrame(loop);return}
+ left-=dt;if(left<=0){left=0;end()}
+ clouds.forEach(c=>{c.y+=70*c.s*dt;if(c.y>H+40){c.y=-40;c.x=Math.random()*VW}});
+ let vx=(keys.r||0)-(keys.l||0),vy=(keys.d||0)-(keys.u||0);
+ if(vx||vy){path=[];const m=Math.hypot(vx,vy),s=150*dt;const nx=hx+vx/m*s,ny=cl(hy+vy/m*s,topY()+20,585);if(ok(nx,ny)){hx=nx;hy=ny}else if(ok(nx,hy))hx=nx;else if(ok(hx,ny))hy=ny}
+ else if(path.length){const [tx,ty]=path[0],dx=tx-hx,dy=ty-hy,d=Math.hypot(dx,dy),s=150*dt;if(d<=s){hx=tx;hy=ty;path.shift()}else{hx+=dx/d*s;hy+=dy/d*s}}
+ {const dx=cx-hx,dy=cy-hy,d=Math.hypot(dx,dy)||1;if(d>26){cx=hx+dx/d*26;cy=hy+dy/d*26}}
+ if(hy>=475){if(hx<180&&water<cap()){water=cap();say('Su dolduruldu! 🥤')}if(hx>220&&food<cap()){food=cap();say('Yemek dolduruldu! 🍔')}}
+ helper(dt);passive(dt);trips(dt);pax.forEach(p=>{if(!p.need)return;p.t-=dt;
+  if(hy<470&&Math.abs(hy-p.y)<24){let g=0;if(p.need.f&&food>0){food--;p.need.f=0;g+=10}if(p.need.w&&water>0){water--;p.need.w=0;g+=5}
+   if(g)pay(g);if(!p.need.f&&!p.need.w)p.need=null}
+  if(p.need&&p.t<=0){p.need=null;combo=0;money=Math.max(0,money-5);say('Bir yolcu bekleyemedi! -5₺','var(--bad)')}});
+ const k=Math.min(1,dt*6),vh=H/2/Z;camX+=(200-camX)*k;camY+=(cl(hy,vh-65,H-vh)-camY)*k;
+ draw();ui();requestAnimationFrame(loop)}
+const SK='hostes-skor',esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function board(){let a=[];try{a=JSON.parse(localStorage.getItem(SK))||[]}catch(e){}return a}
+function boardHtml(){const a=board();return '<h3>🏆 Skor tablosu</h3>'+(a.length?'<ol>'+a.map(s=>'<li><span>'+esc(s.n)+'</span><b>'+s.s+'₺</b></li>').join('')+'</ol>':'<p>Henüz skor yok. İlk uçuşu sen yap!</p>')}
+const HELP='<details><summary>Nasıl oynanır?</summary><p>WASD / ok tuşlarıyla yürü ya da gitmek istediğin yere dokun.</p><p>Su sebiline gidince su, yemek arabasına gidince yemek dolar. İstek balonu olan yolcunun yanına git: yemek 10₺, su 5₺. Yolcu 40 saniye bekler, yetişemezsen −5₺.</p><p>Hostes tutarsan (en çok 5 tane) siparişleri senin yerine taşır; hostes hızını 3 kez artırabilirsin. Tüm koltukları açınca ön tarafa otomat, otomattan sonra WC kurabilirsin. Otomat düzenli para biriktirir; WC kurunca yolcular kalkıp kullanır ve her kullanımda ücret gelir. Otomatın kasasına yürüyüp parayı topla, kirlenen WC’yi temizle. Üst üste servis yaparsan kombo çarpanı artar, yolcu kaçırırsan sıfırlanır.</p><p>Paranla seviye atla (daha çok taşırsın) ve yeni koltuk sırası al. Uçuş 3 dakika sürer; skorun uçuşta kazandığın toplam para.</p></details>';
+function menu(){$('ov').innerHTML='<div class="box"><h1>✈️ Hostes Oyunu</h1><button id="go">Uçuşa başla</button>'+HELP+boardHtml()+'</div>';$('ov').style.display='flex';$('go').onclick=start}
+function start(){money=0;lvl=1;food=0;water=0;hx=200;hy=540;cx=200;cy=566;path=[];open=2;earned=0;left=180;pax.forEach(p=>{p.need=null;p.claim=0;p.tr=0;p.px=p.x;p.py=p.y});combo=0;hs.length=0;hsp=0;Object.assign(vd,{on:0,lv:1,cash:0});Object.assign(wc,{on:0,lv:1,dirty:0,uses:0,acc:0,occ:0});run=true;$('ov').style.display='none';ui()}
+function end(){run=false;path=[];$('ov').innerHTML='<div class="box"><h1>🛬 İniş yapıldı!</h1><p class="big">'+earned+'₺</p><input id="nm" maxlength="16" placeholder="Adın"><button id="sv">Skoru kaydet</button>'+boardHtml()+'<button id="go">Tekrar oyna</button></div>';$('ov').style.display='flex';
+ $('sv').onclick=()=>{const n=$('nm').value.trim()||'Hostes',a=board();a.push({n,s:earned});a.sort((x,y)=>y.s-x.s);try{localStorage.setItem(SK,JSON.stringify(a.slice(0,10)))}catch(e){}menu()};$('go').onclick=start}
+fit();ui();menu();setTimeout(askLoop,3000);requestAnimationFrame(loop);
+</script></body></html>
