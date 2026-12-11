@@ -21,6 +21,7 @@ canvas{display:block;margin:0 auto;width:100%;height:max(420px,calc(100dvh - 110
 .box ol{text-align:left;margin:0 0 10px;padding-left:22px}.box li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 details{text-align:left;margin-top:12px;font-size:14px}summary{cursor:pointer;font-weight:700}
 #nm{font:inherit;padding:7px 10px;border-radius:12px;border:2px solid #7b8aa0;width:55%;margin:0 6px 6px 0;background:var(--bg);color:var(--fg)}
+button.fl{display:block;width:100%;margin:0 0 8px;border-radius:14px;text-align:left;line-height:1.35}
 </style></head><body>
 <div class="top">
  <span class="pill">⏱️ <b id="time">3:00</b></span>
@@ -34,7 +35,7 @@ details{text-align:left;margin-top:12px;font-size:14px}summary{cursor:pointer;fo
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id),C=$('c'),X=C.getContext('2d'),W=400,H=720;
-let hsp=0,money=0,lvl=1,food=0,water=0,hx=200,hy=540,path=[],ang=0,msgT,run=false,left=180,earned=0,open=2,cx=200,cy=566;
+let fi=0,missed=0,hsp=0,money=0,lvl=1,food=0,water=0,hx=200,hy=540,path=[],ang=0,msgT,run=false,left=180,earned=0,open=2,cx=200,cy=566;
 let Z=1.7,camX=200,camY=480,combo=0;const hs=[],HC=[150,200,260,330,400],SC=[120,200,300],vd={on:0,lv:1,cash:0},wc={on:0,lv:1,dirty:0,uses:0,acc:0,occ:0},cst={vb:()=>vd.on?90*vd.lv:120,wb:()=>wc.on?70*wc.lv:100},SH={vb:[vd,'Otomat','kur','yükselt'],wb:[wc,'WC','kur','yükselt']},vcap=()=>40+30*vd.lv,earn=g=>{money+=g;earned+=g},mult=()=>1+Math.min(4,combo/4|0)*.25;
 const seatCost=()=>40*open,maxOpen=()=>Math.min(5,1+lvl);
 const cap=()=>5*lvl,cost=()=>50*lvl;
@@ -67,7 +68,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=KM[e
 addEventListener('keyup',e=>{const k=KM[e.key.toLowerCase()];if(k)keys[k]=0});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 function askLoop(){const free=run?pax.filter(p=>!p.need&&!p.tr&&p.r<open):[];if(free.length){const p=free[Math.random()*free.length|0],r=Math.random();p.need=r<.35?{f:1,w:0}:r<.7?{f:0,w:1}:{f:1,w:1};p.t=40;p.claim=0}
- setTimeout(askLoop,2500+Math.random()*1500)}
+ setTimeout(askLoop,(2500+Math.random()*1500)*FL[fi].r)}
 function rr(x,y,w,h,r,c){X.fillStyle=c;X.beginPath();X.roundRect(x,y,w,h,r);X.fill()}
 function circ(x,y,r,c){X.fillStyle=c;X.beginPath();X.arc(x,y,r,0,7);X.fill()}
 function person(x,y,hair,shirt,hat){X.fillStyle=shirt;X.beginPath();X.ellipse(x,y+4,11,8,0,0,7);X.fill();circ(x,y,7,'#f1c7a0');circ(x,y-2,7,hair);if(hat){circ(x,y-1,8,'#2b3a78');X.strokeStyle='#e8c14a';X.lineWidth=2;X.stroke()}}
@@ -133,16 +134,20 @@ function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;ang+=dt*25;
  helper(dt);passive(dt);trips(dt);pax.forEach(p=>{if(!p.need)return;p.t-=dt;
   if(hy<470&&Math.abs(hy-p.y)<24){let g=0;if(p.need.f&&food>0){food--;p.need.f=0;g+=10}if(p.need.w&&water>0){water--;p.need.w=0;g+=5}
    if(g)pay(g);if(!p.need.f&&!p.need.w)p.need=null}
-  if(p.need&&p.t<=0){p.need=null;combo=0;money=Math.max(0,money-5);say('Bir yolcu bekleyemedi! -5₺','var(--bad)')}});
+  if(p.need&&p.t<=0){p.need=null;combo=0;missed++;money=Math.max(0,money-5);say('Bir yolcu bekleyemedi! -5₺','var(--bad)')}});
  const k=Math.min(1,dt*6),vh=H/2/Z;camX+=(200-camX)*k;camY+=(cl(hy,vh-65,H-vh)-camY)*k;
  draw();ui();requestAnimationFrame(loop)}
 const SK='hostes-skor',esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-function board(){let a=[];try{a=JSON.parse(localStorage.getItem(SK))||[]}catch(e){}return a}
-function boardHtml(){const a=board();return '<h3>🏆 Skor tablosu</h3>'+(a.length?'<ol>'+a.map(s=>'<li><span>'+esc(s.n)+'</span><b>'+s.s+'₺</b></li>').join('')+'</ol>':'<p>Henüz skor yok. İlk uçuşu sen yap!</p>')}
-const HELP='<details><summary>Nasıl oynanır?</summary><p>WASD / ok tuşlarıyla yürü ya da gitmek istediğin yere dokun.</p><p>Su sebiline gidince su, yemek arabasına gidince yemek dolar. İstek balonu olan yolcunun yanına git: yemek 10₺, su 5₺. Yolcu 40 saniye bekler, yetişemezsen −5₺.</p><p>Hostes tutarsan (en çok 5 tane) siparişleri senin yerine taşır; hostes hızını 3 kez artırabilirsin. Tüm koltukları açınca ön tarafa otomat, otomattan sonra WC kurabilirsin. Otomat düzenli para biriktirir; WC kurunca yolcular kalkıp kullanır ve her kullanımda ücret gelir. Otomatın kasasına yürüyüp parayı topla, kirlenen WC’yi temizle. Üst üste servis yaparsan kombo çarpanı artar, yolcu kaçırırsan sıfırlanır.</p><p>Paranla seviye atla (daha çok taşırsın) ve yeni koltuk sırası al. Uçuş 3 dakika sürer; skorun uçuşta kazandığın toplam para.</p></details>';
-function menu(){$('ov').innerHTML='<div class="box"><h1>✈️ Hostes Oyunu</h1><button id="go">Uçuşa başla</button>'+HELP+boardHtml()+'</div>';$('ov').style.display='flex';$('go').onclick=start}
-function start(){money=0;lvl=1;food=0;water=0;hx=200;hy=540;cx=200;cy=566;path=[];open=2;earned=0;left=180;pax.forEach(p=>{p.need=null;p.claim=0;p.tr=0;p.px=p.x;p.py=p.y});combo=0;hs.length=0;hsp=0;Object.assign(vd,{on:0,lv:1,cash:0});Object.assign(wc,{on:0,lv:1,dirty:0,uses:0,acc:0,occ:0});run=true;$('ov').style.display='none';ui()}
-function end(){run=false;path=[];$('ov').innerHTML='<div class="box"><h1>🛬 İniş yapıldı!</h1><p class="big">'+earned+'₺</p><input id="nm" maxlength="16" placeholder="Adın"><button id="sv">Skoru kaydet</button>'+boardHtml()+'<button id="go">Tekrar oyna</button></div>';$('ov').style.display='flex';
- $('sv').onclick=()=>{const n=$('nm').value.trim()||'Hostes',a=board();a.push({n,s:earned});a.sort((x,y)=>y.s-x.s);try{localStorage.setItem(SK,JSON.stringify(a.slice(0,10)))}catch(e){}menu()};$('go').onclick=start}
+function board(f){let a=[];try{a=JSON.parse(localStorage.getItem(f?SK+f:SK))||[]}catch(e){}return a}
+function boardHtml(f){const a=board(f);return '<h3>🏆 Skor tablosu</h3>'+(a.length?'<ol>'+a.map(s=>'<li><span>'+esc(s.n)+'</span><b>'+s.s+'₺</b></li>').join('')+'</ol>':'<p>Henüz skor yok. İlk uçuşu sen yap!</p>')}
+const HELP='<details><summary>Nasıl oynanır?</summary><p>WASD / ok tuşlarıyla yürü ya da gitmek istediğin yere dokun.</p><p>Su sebiline gidince su, yemek arabasına gidince yemek dolar. İstek balonu olan yolcunun yanına git: yemek 10₺, su 5₺. Yolcu 40 saniye bekler, yetişemezsen −5₺.</p><p>Hostes tutarsan (en çok 5 tane) siparişleri senin yerine taşır; hostes hızını 3 kez artırabilirsin. Tüm koltukları açınca ön tarafa otomat, otomattan sonra WC kurabilirsin. Otomat düzenli para biriktirir; WC kurunca yolcular kalkıp kullanır ve her kullanımda ücret gelir. Otomatın kasasına yürüyüp parayı topla, kirlenen WC’yi temizle. Üst üste servis yaparsan kombo çarpanı artar, yolcu kaçırırsan sıfırlanır.</p><p>Paranla seviye atla (daha çok taşırsın) ve yeni koltuk sırası al. Her uçuşun süresi farklı; skorun uçuşta kazandığın toplam para. Skora göre 1-3 yıldız alırsın: 3 yıldız için hedef puana ulaşıp hiç yolcu kaçırmaman gerekir. 1 yıldız alınca sonraki uçuş açılır.</p></details>';
+const FL=[{n:'İstanbul → Ankara',t:180,s1:300,s2:550,s3:800,r:1},{n:'İstanbul → İzmir',t:240,s1:450,s2:800,s3:1150,r:.9},{n:'İstanbul → Antalya',t:300,s1:650,s2:1100,s3:1600,r:.8},{n:'İstanbul → Londra',t:360,s1:900,s2:1500,s3:2100,r:.7},{n:'İstanbul → New York',t:420,s1:1200,s2:2000,s3:2800,r:.6}],PK='hostes-ilerleme';
+function prog(){try{const o=JSON.parse(localStorage.getItem(PK));if(o&&o.s&&o.b)return o}catch(e){}return{s:[],b:[]}}
+function menu(){const pr=prog();$('ov').innerHTML='<div class="box"><h1>✈️ Hostes Oyunu</h1><h3>Uçuş seç</h3>'+FL.map((f,i)=>{const o=i==0||pr.s[i-1]>=1,st=pr.s[i]|0;return '<button class="fl" data-i="'+i+'"'+(o?'':' disabled')+'>'+(o?'':'🔒 ')+f.n+' · '+f.t/60+' dk<br>'+'★'.repeat(st)+'☆'.repeat(3-st)+(pr.b[i]?' · en iyi '+pr.b[i]+'₺':'')+'</button>'}).join('')+HELP+'</div>';$('ov').style.display='flex';$('ov').querySelectorAll('.fl').forEach(b=>b.onclick=()=>start(+b.dataset.i))}
+function start(i){fi=i|0;money=0;lvl=1;food=0;water=0;hx=200;hy=540;cx=200;cy=566;path=[];open=2;earned=0;missed=0;left=FL[fi].t;pax.forEach(p=>{p.need=null;p.claim=0;p.tr=0;p.px=p.x;p.py=p.y});combo=0;hs.length=0;hsp=0;Object.assign(vd,{on:0,lv:1,cash:0});Object.assign(wc,{on:0,lv:1,dirty:0,uses:0,acc:0,occ:0});run=true;$('ov').style.display='none';ui()}
+function end(){run=false;path=[];const f=FL[fi],st=earned>=f.s3&&!missed?3:earned>=f.s2?2:earned>=f.s1?1:0,pr=prog();if(st>(pr.s[fi]|0))pr.s[fi]=st;if(earned>(pr.b[fi]|0))pr.b[fi]=earned;try{localStorage.setItem(PK,JSON.stringify(pr))}catch(e){}
+ const nx=st>=1&&fi<FL.length-1,tip=st>=3?'Mükemmel, sorunsuz uçuş!':earned>=f.s3?'Hedef puandasın ama '+missed+' yolcu kaçırdın. 3 yıldız için sorunsuz uç.':st==0?'1 yıldız için '+f.s1+'₺ gerekli.':'Sonraki yıldız için '+(st==1?f.s2+'₺':f.s3+'₺ ve hiç yolcu kaçırmama')+' gerekli.';
+ $('ov').innerHTML='<div class="box"><h1>🛬 İniş yapıldı!</h1><p>'+f.n+'</p><p class="big">'+'★'.repeat(st)+'☆'.repeat(3-st)+'</p><p class="big">'+earned+'₺</p><p>'+tip+'</p><p>Kaçırılan yolcu: '+missed+'</p><input id="nm" maxlength="16" placeholder="Adın"><button id="sv">Skoru kaydet</button>'+boardHtml(fi)+(nx?'<button id="nx">Sonraki uçuş ➜</button> ':'')+'<button id="go">Tekrar oyna</button> <button id="mn">Uçuşlar</button></div>';$('ov').style.display='flex';
+ $('sv').onclick=()=>{const n=$('nm').value.trim()||'Hostes',a=board(fi);a.push({n,s:earned});a.sort((x,y)=>y.s-x.s);try{localStorage.setItem(fi?SK+fi:SK,JSON.stringify(a.slice(0,10)))}catch(e){}menu()};$('go').onclick=()=>start(fi);$('mn').onclick=menu;if(nx)$('nx').onclick=()=>start(fi+1)}
 fit();ui();menu();setTimeout(askLoop,3000);requestAnimationFrame(loop);
 </script></body></html>
